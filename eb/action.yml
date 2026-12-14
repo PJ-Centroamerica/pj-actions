@@ -40,6 +40,10 @@ inputs:
   teams-webhook:
     description: 'Teams webhook'
     required: false
+  timeout:
+    description: 'Minutes eb deploy waits for the environment update (EB CLI default: 10)'
+    required: false
+    default: '10'
 
 runs:
     using: "composite"
@@ -99,7 +103,14 @@ runs:
       run: |
         eb --version
         eb init ${{ inputs.application_name || inputs.application }} --region ${{ inputs.aws-region }} --platform "${{ inputs.plataform }}"
-        eb deploy ${{ inputs.application }}-${{ inputs.environment }} -v --process --message="${{ env.RELEASE || inputs.branch-release }}, pipeline: ${{ github.run_number }}"
+        eb deploy ${{ inputs.application }}-${{ inputs.environment }} -v --process --timeout ${{ inputs.timeout }} --message="${{ env.RELEASE || inputs.branch-release }}, pipeline: ${{ github.run_number }}"
+
+    # When the deploy fails or times out, the environment's recent events say where it stopped
+    # (an instance deployment hook, the health check…). They carry no secrets.
+    - name: 📋 Elastic Beanstalk events
+      if: ${{ failure() }}
+      shell: bash
+      run: eb events ${{ inputs.application }}-${{ inputs.environment }} || true
     # - name: 🚀 Slack success ✅
     #   if: ${{ success() }}
     #   uses: slackapi/slack-github-action@v1.23.0
